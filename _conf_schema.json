@@ -1,0 +1,237 @@
+{
+  "source_settings": {
+    "type": "object",
+    "description": "数据源设置",
+    "hint": "选择榜单数据来源，配置站点域名和 Cookie。",
+    "items": {
+      "source": {
+        "type": "string",
+        "default": "javbus",
+        "description": "数据源",
+        "hint": "选择榜单数据来源。javbus: JavBus 最新影片；javdb: JavDB 排行榜。",
+        "options": ["javbus", "javdb"],
+        "labels": ["JavBus", "JavDB"]
+      },
+      "javbus_domain": {
+        "type": "string",
+        "default": "www.javbus.com",
+        "description": "JavBus 站点域名",
+        "hint": "可填写镜像站域名，如 www.javbus.com 。"
+      },
+      "javdb_domain": {
+        "type": "string",
+        "default": "javdb.com",
+        "description": "JavDB 站点域名",
+        "hint": "可填写镜像站域名。JavDB 有 Cloudflare 防护，需要 curl_cffi。"
+      },
+      "cookie": {
+        "type": "text",
+        "default": "",
+        "description": "站点 Cookie（可选）",
+        "hint": "可选。部分站点需要登录 Cookie 才能访问完整内容，留空则不使用。"
+      }
+    }
+  },
+  "push_settings": {
+    "type": "object",
+    "description": "推送设置",
+    "hint": "控制何时推送、推送到哪里、推送什么榜单。",
+    "items": {
+      "enabled": {
+        "type": "bool",
+        "default": true,
+        "description": "启用定时推送",
+        "hint": "关闭后不会自动推送，但仍可通过命令手动查询。"
+      },
+      "ranking_type": {
+        "type": "string",
+        "default": "daily",
+        "description": "榜单类型",
+        "hint": "选择定时推送的榜单类型。daily: 每日榜单；weekly: 每周榜单。",
+        "options": ["daily", "weekly"],
+        "labels": ["每日榜单", "每周榜单"]
+      },
+      "push_time": {
+        "type": "string",
+        "default": "09:00",
+        "description": "推送时间（24 小时制）",
+        "hint": "例如 09:00、20:30。"
+      },
+      "push_day": {
+        "type": "string",
+        "default": "monday",
+        "description": "周榜推送日（仅周榜生效）",
+        "hint": "仅榜单类型为每周榜单时生效。",
+        "options": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+        "labels": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+      },
+      "push_count": {
+        "type": "int",
+        "default": 10,
+        "description": "推送数量",
+        "hint": "推送榜单前 N 条，范围 1-30。"
+      },
+      "push_targets": {
+        "type": "list",
+        "items": {
+          "type": "string"
+        },
+        "default": [],
+        "description": "接收推送的会话 ID",
+        "hint": "填写接收定时推送的会话 ID，可用 /sid 获取。例如 aiocqhttp:GroupMessage:123456789。"
+      }
+    }
+  },
+  "content_settings": {
+    "type": "object",
+    "description": "内容设置",
+    "hint": "控制推送内容的展示方式。",
+    "items": {
+      "send_cover": {
+        "type": "bool",
+        "default": true,
+        "description": "推送附带封面图",
+        "hint": "开启后每条榜单条目附带封面图（合并转发格式）；关闭后以纯文本列表展示。"
+      },
+      "compress_cover": {
+        "type": "bool",
+        "default": true,
+        "description": "自动压缩封面图",
+        "hint": "开启后自动压缩封面图以提升发送速度和成功率。需要安装 Pillow。"
+      },
+      "compress_fast": {
+        "type": "bool",
+        "default": true,
+        "description": "快速压缩模式",
+        "hint": "开启后使用更快的压缩算法（双线性插值 + 更低质量），大幅提升速度，画质略有下降。适合 QQ 群聊场景。"
+      },
+      "compress_max_width": {
+        "type": "int",
+        "default": 400,
+        "description": "压缩最大宽度（像素）",
+        "hint": "图片宽度超过此值时等比缩放。快速模式下实际上限为 320px。"
+      },
+      "compress_quality": {
+        "type": "int",
+        "default": 75,
+        "description": "压缩 JPEG 质量",
+        "hint": "1-100，越低文件越小、画质越差。快速模式下实际上限为 60。推荐 60-85。"
+      },
+      "forward_image_limit": {
+        "type": "int",
+        "default": 5,
+        "description": "合并转发附带封面数量上限",
+        "hint": "合并转发消息中最多附带多少条封面图。减少数量可降低转发消息体积，提升发送成功率。设为 0 表示不限制。"
+      },
+      "show_link": {
+        "type": "bool",
+        "default": true,
+        "description": "显示网页链接",
+        "hint": "在每条消息末尾附带详情页链接。"
+      },
+      "show_online": {
+        "type": "bool",
+        "default": true,
+        "description": "搜索时显示在线观看链接",
+        "hint": "使用 /jav <番号> 搜索时，自动检查 missav 等站点是否有在线观看地址。"
+      },
+      "show_rating": {
+        "type": "bool",
+        "default": true,
+        "description": "显示评分",
+        "hint": "在消息模板中显示评分字段（仅数据源有评分数据时有效）。"
+      },
+      "show_actress": {
+        "type": "bool",
+        "default": true,
+        "description": "显示女优",
+        "hint": "在消息模板中显示女优名字（仅数据源有女优数据时有效）。"
+      },
+      "show_date": {
+        "type": "bool",
+        "default": true,
+        "description": "显示发行日期",
+        "hint": "在消息模板中显示发行日期。"
+      },
+      "message_template": {
+        "type": "text",
+        "default": "🏅 #{rank} {code}\\n{title}\\n女优: {actress} | 评分: {rating} | 日期: {date}",
+        "description": "单条消息模板",
+        "hint": "支持变量：{rank} {code} {title} {actress} {rating} {date} {link}。使用 \\n 换行。链接由 show_link 开关控制，会自动追加到末尾。"
+      },
+      "search_settings": {
+        "type": "object",
+        "description": "搜索设置",
+        "hint": "控制 /jav <番号/女优> 搜索功能的行为。",
+        "items": {
+          "actress_search_enabled": {
+            "type": "bool",
+            "default": true,
+            "description": "启用女优搜索",
+            "hint": "开启后 /jav <女优名> 会从 MissAV 搜索女优作品列表。关闭则只识别番号。"
+          },
+          "actress_search_count": {
+            "type": "int",
+            "default": 10,
+            "description": "女优搜索返回数量",
+            "hint": "搜索女优时返回的最大作品数量，范围 1-30。"
+          },
+          "actress_search_show_online": {
+            "type": "bool",
+            "default": true,
+            "description": "女优搜索显示在线链接",
+            "hint": "在每个搜索结果中附带 MissAV 在线观看链接。"
+          },
+          "missav_domain": {
+            "type": "string",
+            "default": "missav.ws",
+            "description": "MissAV 站点域名",
+            "hint": "用于女优搜索和在线检测的 MissAV 域名，可填镜像站。"
+          }
+        }
+      }
+    }
+  },
+  "runtime_settings": {
+    "type": "object",
+    "description": "运行参数",
+    "hint": "高级调优参数，一般无需修改。",
+    "items": {
+      "request_timeout": {
+        "type": "int",
+        "default": 20,
+        "description": "请求超时（秒）",
+        "hint": "单次 HTTP 请求的超时时间。"
+      },
+      "request_interval": {
+        "type": "int",
+        "default": 3,
+        "description": "请求间隔（秒）",
+        "hint": "连续请求之间的基础间隔，用于防止被封。"
+      },
+      "request_interval_jitter": {
+        "type": "int",
+        "default": 2,
+        "description": "间隔随机浮动（秒）",
+        "hint": "在基础间隔上增加的随机浮动秒数。"
+      },
+      "retry_count": {
+        "type": "int",
+        "default": 3,
+        "description": "失败重试次数"
+      },
+      "cache_hours": {
+        "type": "int",
+        "default": 6,
+        "description": "封面图缓存时间（小时）",
+        "hint": "超过此时间的缓存封面图将被自动清理。"
+      },
+      "search_timeout": {
+        "type": "int",
+        "default": 15,
+        "description": "番号搜索超时（秒）",
+        "hint": "使用 /jav <番号> 搜索时的单阶段超时时间。各阶段并行执行，总耗时通常不超过此值。"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+name: astrbot_plugin_jav_daily
+display_name: 每日番号榜单推荐
+desc: 每日/每周番号榜单推荐插件，支持 JavBus / JavDB 多数据源，定时推送与手动查询，合并转发消息展示。
+version: v0.3.0
+author: ZASENJC
+repo: https://github.com/ZASENJC/astrbot_plugin_jav_daily
+astrbot_version: ">=4.10.4,<5"
+support_platforms:
+  - aiocqhttp
