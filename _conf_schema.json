@@ -99,23 +99,17 @@
         "description": "自动压缩封面图",
         "hint": "开启后自动压缩封面图以提升发送速度和成功率。需要安装 Pillow。"
       },
-      "compress_fast": {
-        "type": "bool",
-        "default": true,
-        "description": "快速压缩模式",
-        "hint": "开启后使用更快的压缩算法（双线性插值 + 更低质量），大幅提升速度，画质略有下降。适合 QQ 群聊场景。"
-      },
       "compress_max_width": {
         "type": "int",
         "default": 400,
         "description": "压缩最大宽度（像素）",
-        "hint": "图片宽度超过此值时等比缩放。快速模式下实际上限为 320px。"
+        "hint": "图片宽度超过此值时等比缩放。推荐 300-600。"
       },
       "compress_quality": {
         "type": "int",
         "default": 75,
         "description": "压缩 JPEG 质量",
-        "hint": "1-100，越低文件越小、画质越差。快速模式下实际上限为 60。推荐 60-85。"
+        "hint": "1-100，越低文件越小、画质越差。推荐 60-85。"
       },
       "forward_image_limit": {
         "type": "int",

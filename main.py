@@ -55,8 +55,6 @@ DEFAULT_SEARCH_TIMEOUT = 15
 SCHEDULER_CHECK_INTERVAL = 60
 COVER_MAX_WIDTH = 400
 COVER_JPEG_QUALITY = 75
-COVER_FAST_QUALITY = 60
-COVER_FAST_MAX_WIDTH = 320
 FORWARD_IMAGE_LIMIT = 5
 
 MISSAV_DOMAINS = ["missav.ws", "missav.ai", "thisav.ai", "missav123.com"]
@@ -138,10 +136,9 @@ def compress_cover_image(
     input_path: str,
     max_width: int = COVER_MAX_WIDTH,
     quality: int = COVER_JPEG_QUALITY,
-    fast: bool = False,
 ) -> str:
     if not HAS_PIL:
-        logger.debug(f"JavDaily: Pillow 未安装，跳过压缩")
+        logger.debug("JavDaily: Pillow 未安装，跳过压缩")
         return input_path
 
     try:
@@ -150,8 +147,7 @@ def compress_cover_image(
             return input_path
 
         original_size = path.stat().st_size
-        tag = "fast" if fast else "c"
-        compressed_path = path.with_name(f"{path.stem}_{tag}.jpg")
+        compressed_path = path.with_name(f"{path.stem}_c.jpg")
 
         if compressed_path.exists() and compressed_path.stat().st_size > 0:
             src_mtime = path.stat().st_mtime
@@ -168,32 +164,30 @@ def compress_cover_image(
             img = img.convert("RGB")
 
         w, h = img.size
-        effective_max = max_width if not fast else min(max_width, COVER_FAST_MAX_WIDTH)
-        effective_quality = quality if not fast else min(quality, COVER_FAST_QUALITY)
 
-        if w > effective_max:
-            ratio = effective_max / w
+        if w > max_width:
+            ratio = max_width / w
             new_h = int(h * ratio)
             try:
-                resample = (
-                    PILImage.Resampling.BILINEAR if fast else PILImage.Resampling.LANCZOS
-                )
+                resample = PILImage.Resampling.LANCZOS
             except AttributeError:
-                resample = PILImage.BILINEAR if fast else PILImage.LANCZOS
-            img_resized = img.resize((effective_max, new_h), resample)
+                resample = PILImage.LANCZOS
+            img_resized = img.resize((max_width, new_h), resample)
         else:
             img_resized = img
 
         buf = BytesIO()
-        img_resized.save(buf, format="JPEG", quality=effective_quality, optimize=True)
+        img_resized.save(buf, format="JPEG", quality=quality, optimize=True)
         buf.seek(0)
         compressed_path.write_bytes(buf.read())
 
         compressed_size = compressed_path.stat().st_size
+        new_w = max_width if w > max_width else w
+        new_h = int(h * max_width / w) if w > max_width else h
         logger.info(
             f"JavDaily: 压缩 {path.name} → {compressed_path.name} "
             f"({original_size}B → {compressed_size}B, {compressed_size * 100 // max(original_size, 1)}%) "
-            f"fast={fast} {w}x{h}→{effective_max}x{int(h * effective_max / w) if w > effective_max else h} q={effective_quality}"
+            f"{w}x{h}→{new_w}x{new_h} q={quality}"
         )
 
         img.close()
@@ -607,14 +601,12 @@ class CoverCacheManager:
         compress_enabled: bool = True,
         compress_max_width: int = COVER_MAX_WIDTH,
         compress_quality: int = COVER_JPEG_QUALITY,
-        compress_fast: bool = False,
     ) -> None:
         self.cache_dir = cache_dir
         self.cache_hours = cache_hours
         self.compress_enabled = compress_enabled
         self.compress_max_width = compress_max_width
         self.compress_quality = compress_quality
-        self.compress_fast = compress_fast
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._active_files: set[Path] = set()
 
@@ -659,14 +651,9 @@ class CoverCacheManager:
             path,
             max_width=self.compress_max_width,
             quality=self.compress_quality,
-            fast=self.compress_fast,
         )
         self._active_files.add(Path(result))
         return result
-
-    def release(self, path: str) -> None:
-        if path:
-            self._active_files.discard(Path(path))
 
     def cleanup(self) -> int:
         expire_before = time.time() - self.cache_hours * 3600
@@ -709,7 +696,7 @@ class ActressVideoItem:
 @dataclass
 class ActressSearchResult:
     actress: str
-    videos: list[ActressVideoItem] = None
+    videos: list[ActressVideoItem] = None  # type: ignore[assignment]
     search_url: str = ""
 
     def __post_init__(self):
@@ -1579,7 +1566,6 @@ class Main(Star):
             compress_enabled=self._compress_enabled,
             compress_max_width=self._compress_max_width,
             compress_quality=self._compress_quality,
-            compress_fast=self._compress_fast,
         )
         self.message_builder = MessageBuilder(lambda: self.content_config)
 
@@ -1681,10 +1667,6 @@ class Main(Star):
         )
 
     @property
-    def _compress_fast(self) -> bool:
-        return bool(self.content_config.get("compress_fast", False))
-
-    @property
     def _forward_image_limit(self) -> int:
         return safe_int(
             self.content_config.get("forward_image_limit", FORWARD_IMAGE_LIMIT),
@@ -1719,7 +1701,6 @@ class Main(Star):
         cm.compress_enabled = self._compress_enabled
         cm.compress_max_width = self._compress_max_width
         cm.compress_quality = self._compress_quality
-        cm.compress_fast = self._compress_fast
         await self.scheduler.start()
         await self.cache_cleanup.start()
         logger.info(f"JavDaily: 插件已启动，数据源: {self.current_source}")
@@ -1840,16 +1821,19 @@ class Main(Star):
                 logger.warning(f"JavDaily: 合并转发({tag})失败 target={target}: {err}")
 
         try:
+            summary_chain = self.message_builder.build_text_summary(
+                items, ranking_type, source.get_name()
+            )
+            await self.context.send_message(target, summary_chain)
+            logger.info(f"JavDaily: 已通过纯文本摘要推送到 {target}")
+            return
+        except Exception as err:
+            logger.warning(f"JavDaily: 纯文本摘要推送失败 target={target}: {err}")
+
+        try:
             await self._send_items_individually(target, items, ranking_type, source)
         except Exception as err:
-            logger.error(f"JavDaily: 逐条发送失败 target={target}: {err}")
-            try:
-                summary_chain = self.message_builder.build_text_summary(
-                    items, ranking_type, source.get_name()
-                )
-                await self.context.send_message(target, summary_chain)
-            except Exception as err2:
-                logger.error(f"JavDaily: 纯文本摘要推送也失败 target={target}: {err2}")
+            logger.error(f"JavDaily: 逐条发送也失败 target={target}: {err}")
 
     async def _send_items_individually(
         self,
@@ -1936,12 +1920,7 @@ class Main(Star):
                 tag = f"带{limit}张图" if limit > 0 else "纯文本"
                 logger.warning(f"JavDaily: 合并转发({tag})失败: {err}")
 
-        try:
-            await self._send_items_individually(target, items, ranking_type, source)
-            return True
-        except Exception as err:
-            logger.error(f"JavDaily: 逐条发送也失败: {err}")
-            return False
+        return False
 
     async def _on_scheduled_push(self, ranking_type: RankingType) -> None:
         logger.info(f"JavDaily: 开始定时推送 ({ranking_type.value})")
