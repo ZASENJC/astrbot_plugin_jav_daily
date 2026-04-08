@@ -1839,7 +1839,17 @@ class Main(Star):
                 tag = f"带{limit}张图" if limit > 0 else "纯文本"
                 logger.warning(f"JavDaily: 合并转发({tag})失败 target={target}: {err}")
 
-        await self._send_items_individually(target, items, ranking_type, source)
+        try:
+            await self._send_items_individually(target, items, ranking_type, source)
+        except Exception as err:
+            logger.error(f"JavDaily: 逐条发送失败 target={target}: {err}")
+            try:
+                summary_chain = self.message_builder.build_text_summary(
+                    items, ranking_type, source.get_name()
+                )
+                await self.context.send_message(target, summary_chain)
+            except Exception as err2:
+                logger.error(f"JavDaily: 纯文本摘要推送也失败 target={target}: {err2}")
 
     async def _send_items_individually(
         self,
@@ -1905,7 +1915,7 @@ class Main(Star):
         event: AstrMessageEvent,
         items: list[RankingItem],
         ranking_type: RankingType,
-    ) -> None:
+    ) -> bool:
         source = self._get_source()
         target = event.unified_msg_origin
 
@@ -1921,12 +1931,17 @@ class Main(Star):
             )
             try:
                 await self.context.send_message(target, chain)
-                return
+                return True
             except Exception as err:
                 tag = f"带{limit}张图" if limit > 0 else "纯文本"
                 logger.warning(f"JavDaily: 合并转发({tag})失败: {err}")
 
-        await self._send_items_individually(target, items, ranking_type, source)
+        try:
+            await self._send_items_individually(target, items, ranking_type, source)
+            return True
+        except Exception as err:
+            logger.error(f"JavDaily: 逐条发送也失败: {err}")
+            return False
 
     async def _on_scheduled_push(self, ranking_type: RankingType) -> None:
         logger.info(f"JavDaily: 开始定时推送 ({ranking_type.value})")
@@ -1967,7 +1982,12 @@ class Main(Star):
         if not items:
             yield event.plain_result("获取榜单失败，请检查数据源配置或网络连接。")
             return
-        await self._send_ranking_to_event(event, items, ranking_type)
+        success = await self._send_ranking_to_event(event, items, ranking_type)
+        if not success:
+            chain = self.message_builder.build_text_summary(
+                items, ranking_type, self._get_source().get_name()
+            )
+            yield event.chain_result(chain.chain)
 
     @staticmethod
     def _extract_code_from_message(message: str) -> str:
@@ -2101,7 +2121,12 @@ class Main(Star):
         if not items:
             yield event.plain_result("获取每日榜单失败，请检查数据源配置或网络连接。")
             return
-        await self._send_ranking_to_event(event, items, RankingType.DAILY)
+        success = await self._send_ranking_to_event(event, items, RankingType.DAILY)
+        if not success:
+            chain = self.message_builder.build_text_summary(
+                items, RankingType.DAILY, self._get_source().get_name()
+            )
+            yield event.chain_result(chain.chain)
 
     @filter.command("jav_weekly")
     async def command_jav_weekly(self, event: AstrMessageEvent):
@@ -2109,7 +2134,12 @@ class Main(Star):
         if not items:
             yield event.plain_result("获取每周榜单失败，请检查数据源配置或网络连接。")
             return
-        await self._send_ranking_to_event(event, items, RankingType.WEEKLY)
+        success = await self._send_ranking_to_event(event, items, RankingType.WEEKLY)
+        if not success:
+            chain = self.message_builder.build_text_summary(
+                items, RankingType.WEEKLY, self._get_source().get_name()
+            )
+            yield event.chain_result(chain.chain)
 
     @filter.command("jav_source")
     @filter.permission_type(filter.PermissionType.ADMIN)
